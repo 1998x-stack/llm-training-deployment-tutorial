@@ -48,7 +48,7 @@
 
         <p>大家好，我是你们的讲师。假设你有1000万美元的预算，要训练一个顶级大模型。你会训多大的模型？用多少数据？训多久？这些问题不是拍脑袋决定的——有<strong>Scaling Laws（缩放定律）</strong>来指导你。Scaling Laws可以说是大模型训练的"经济学"，它回答了一个核心问题：当模型大小、数据量、算力都增加时，模型性能会如何变化？</p>
 
-        <p>我见过最可惜的一个案例是：某团队拿到一批A100配额后，决定训一个70B的dense模型，数据用了1万亿token。训了三个月，模型确实work了。但如果他们当时看过Scaling Laws，会发现同样的算力预算下，改训一个40B模型但用2万亿token，性能会更好。这就是我们常说的"<strong>过度训练（Overtraining）</strong>"——模型太大了，数据跟不上。这一章我们就来弄明白：给定手里的资源，怎么最优地分配模型大小和数据量。</p>
+        <p>设想一个常见的典型决策（教学示意）：假设某团队拿到一批A100配额后，决定训一个70B的dense模型，数据用1万亿token。模型确实work了。但如果他们当时先算一遍Scaling Laws，可能会发现同样的算力预算下，改训一个40B模型但用2万亿token，性能会更好。这就是我们常说的"<strong>过度训练（Overtraining）</strong>"——模型太大了，数据跟不上。这一章我们就来弄明白：给定手里的资源，怎么最优地分配模型大小和数据量。</p>
 
         <h2>11.1 Kaplan vs Chinchilla: 两大Scaling Law</h2>
 
@@ -306,7 +306,7 @@ def estimate_optimal_params(flops_budget, model_params_mapping=None):
         <p><strong>架构变化颠覆Scaling Law。</strong>当Transformer架构本身发生变化（比如引入MoE、加入long context技术、使用新的激活函数），基于Transformer的Scaling Law就要重新校订。DeepSeek在发布MoE模型时就指出，他们需要为自己的MoE架构重新拟合Scaling Law参数。</p>
 
         <div class="warning">
-            <p><strong>踩坑案例</strong>：某团队根据Scaling Law外推，估算一个100B模型在5T token上训练后的loss。他们用1B、3B、10B的小模型做了一系列实验，拟合出Scaling曲线，然后外推到100B。结果真实训练完成后，loss比预测高了0.15。原因是他们的小模型实验用的数据质量很高（精心筛选），但在大规模训练时数据量不够，掺入了低质量数据。数据分布的差异，让整个Scaling Law外推失效了。教训是：<strong>Scaling Law的迁移条件是数据分布必须一致</strong>，否则外推结果不可靠。</p>
+            <p><strong>外推风险（教学示意）</strong>：设想你用Scaling Law外推，估算一个100B模型在5T token上训练后的loss。你用1B、3B、10B的小模型做一系列实验，拟合出Scaling曲线，然后外推到100B。如果真实训练完成后loss比预测高出一截，一个常见原因是小模型实验用的数据质量很高（精心筛选），而大规模训练时数据量不够，掺入了低质量数据。数据分布的差异，会让整个Scaling Law外推失效。教训是：<strong>Scaling Law的迁移条件是数据分布必须一致</strong>，否则外推结果不可靠。</p>
         </div>
 
         <p>好了，这一章我们从Kaplan和Chinchilla两大Scaling Law谈起，学习了怎么在给定算力预算的情况下最优分配模型大小和数据量，然后深入FLOPs估算和成本规划的实操方法，又讨论了MoE架构下的Scaling差异，最后指出了Scaling Law的现实局限。这些知识帮助你"算好账"——在花钱之前就知道这笔投资最可能带来什么回报。下一章我们将聚焦一个当前热度极高的方向——<strong>第12章「长上下文训练技术」</strong>，看看怎么让模型处理百万级别的超长文本。咱们下章见。</p>
