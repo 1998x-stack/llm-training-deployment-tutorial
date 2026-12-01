@@ -48,7 +48,7 @@
 
         <p>大家好，我是你们的讲师。前面25章我们把训练和部署的技术细节讲了个遍，但有一个话题一直被刻意回避——<strong>训练跑了三周后集群挂了怎么办？</strong>这不是假设性问题，而是大规模训练中的日常。训练一个千亿参数级别的模型通常需要数千张GPU连续运行数周到数月，这么长的时间窗口内，硬件故障、网络波动、软件崩溃几乎是必然事件。</p>
 
-        <p>我见过最惨烈的一次：某团队用2048张A100训练一个MoE模型，跑了18天后因为机柜制冷故障导致温度过高，20张GPU同时掉卡。由于他们的checkpoint策略是每6小时保存一次，最后一次保存是4小时前——4小时的训练量，数千美元的电费和GPU租赁费，付之东流。更痛苦的是，重启后还要花半天时间做一致性校验。<strong>这就是本章要解决的问题——如何让训练在故障面前"摔不疼"。</strong></p>
+        <p>设想一个典型的故障场景（教学示意）：某团队用2048张A100训练一个MoE模型，跑了18天后因为机柜制冷故障导致温度过高，20张GPU同时掉卡。由于他们的checkpoint策略是每6小时保存一次，最后一次保存是4小时前——4小时的训练量、相应的电费和GPU租赁费，付之东流。更痛苦的是，重启后还要花时间做一致性校验。这里的数字是虚构的，但它描述的失效链路是真实风险。<strong>这就是本章要解决的问题——如何让训练在故障面前"摔不疼"。</strong></p>
 
         <h2>27.1 分布式Checkpoint——异步、分片与一致性保证</h2>
 
@@ -238,7 +238,7 @@ train_step()</code></pre>
         <p><strong>弹性训练（Elastic Training）。</strong>更激进的做法是"集群规模可变"。弹性训练允许在不停止训练的情况下动态调整worker数量——故障发生后自动缩小规模继续训练，等新资源加入后再自动扩容。PyTorch的torch.distributed.elastic（torchrun）就提供了这个能力。弹性训练的关键挑战是数据分片的重新分布和optimizer状态的适配——worker数变了，数据并行组的规模变了，需要重新计算梯度归一化和学习率缩放。DeepSpeed的elastic training通过对lr进行adapter scaling解决了这个问题。</p>
 
         <div class="warning">
-            <p><strong>踩坑故事</strong>：我有一个朋友（真的是朋友不是我自己）在一家AI Infra公司带队做万卡集群的容错方案。他们信心满满地上线了自研的弹性训练系统，结果第一次大规模测试就出事了——一个节点故障后弹性系统自动缩减worker数，但optimizer的learning rate scheduler没有感知到worker数变化，仍然按照原来的batch size调整lr。结果lr变得过大，模型在恢复后的第一步loss直接爆到NaN。那次故障导致他们花了三天时间排查，最终发现是代码里把lr scheduler的step count和dataloader的batch count硬耦合了。教训是——<strong>弹性训练不仅仅是"增减worker"，它连锁影响lr schedule、batch normalization、数据shuffle等一整套机制</strong>。做弹性训练，必须建立完整的"元状态管理"机制，确保所有stateful组件都能感知到集群规模的变化。</p>
+            <p><strong>典型陷阱（教学示意）</strong>：设想一个团队上线自研的弹性训练系统，第一次大规模测试就出了事——一个节点故障后弹性系统自动缩减worker数，但optimizer的learning rate scheduler没有感知到worker数变化，仍然按照原来的batch size调整lr。结果lr变得过大，模型在恢复后的第一步loss直接爆到NaN。沿着这个思路排查，很可能发现代码里把lr scheduler的step count和dataloader的batch count硬耦合了。教训是——<strong>弹性训练不仅仅是"增减worker"，它连锁影响lr schedule、batch normalization、数据shuffle等一整套机制</strong>。做弹性训练，必须建立完整的"元状态管理"机制，确保所有stateful组件都能感知到集群规模的变化。</p>
         </div>
 
         <h2>27.4 训练监控体系</h2>
@@ -251,7 +251,7 @@ train_step()</code></pre>
 
         <p><strong>第三层：数据管道吞吐监控。</strong>数据加载管道是训练中最容易被忽视的瓶颈。CPU从磁盘读取数据 -> 预处理/增强 -> tokenize -> 传输到GPU。任何一环都可能成为瓶颈。建议在每个环节埋点监控延迟：disk read latency、CPU preprocessing latency、tokenization latency、data transfer to GPU latency。如果GPU经常因为等数据而空转（data loader stall > 5%），就需要优化数据管道了——常见方案包括增加dataloader worker数、启用data prefetching、使用内存映射文件加速读取。</p>
 
-        <p><strong>第四层：集群级健康仪表盘。</strong>综合以上所有指标，建设一个统一的训练监控dashboard。业界最佳实践是使用Prometheus + Grafana + 自研exporter的组合。每个worker定期上报指标（GPU温度、显存使用量、吞吐量、通信延迟等），Prometheus聚合后通过Grafana展示。当综合健康度低于阈值时自动发送告警（到Slack、钉钉或电话）。Meta的FBLearner和Google的Brain training monitor是这类系统的标杆，但中小团队用开源方案也能达到90%的效果。</p>
+        <p><strong>第四层：集群级健康仪表盘。</strong>综合以上所有指标，建设一个统一的训练监控dashboard。业界常见的组合是 Prometheus + Grafana + 自研exporter。每个worker定期上报指标（GPU温度、显存使用量、吞吐量、通信延迟等），Prometheus聚合后通过Grafana展示。当综合健康度低于阈值时自动发送告警（到Slack、钉钉或电话）。Meta的FBLearner和Google的Brain training monitor是这类系统的公开标杆，中小团队用开源方案也能搭出可用的监控体系。</p>
 
         <pre style="overflow-x:auto"><code># 简易训练监控指标上报（Python伪代码）
 import time
