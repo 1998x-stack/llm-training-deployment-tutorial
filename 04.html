@@ -268,7 +268,7 @@ class PreNormBlock(nn.Module):
         <p><strong>残差连接的梯度流动</strong>是一个容易被忽视但极其重要的话题。在Post-Norm中，梯度需要穿过layer norm的缩放，这在深层网络中会导致梯度衰减。而在Pre-Norm中，由于<code>output = x + F(LN(x))</code>，浅层的梯度直接从恒等分支传回来，不受深度影响。这也是为什么Pre-Norm可以在几百层的网络中稳定训练。但Pre-Norm也有代价：<strong>最终层的输出归一化不足</strong>，所以通常需要在所有transformer层之后再加一层final layer norm。</p>
 
         <div class="warning">
-            <p><strong>踩坑故事</strong>：我曾经参与一个项目，团队在7B模型上做架构实验，想看看Post-Norm能不能在现代规模下追上Pre-Norm。我们在WMT机器翻译的小数据集上验证时，Post-Norm的收敛速度确实正常。但把训练扩展到500B token时，Post-Norm的loss出现了周期性的"尖峰"——每训练几千步，loss突然暴涨，然后缓慢恢复。检查梯度发现，Post-Norm在某些层的梯度范数出现了剧烈波动。而换成Pre-Norm之后彻底消除了这个问题。结论很清楚：<strong>在小规模实验上成立的结论，在大规模训练中可能完全不成</strong>。Post-Norm在深层网络中的不稳定性，在模型规模和训练数据量扩大时会被急剧放大。</p>
+            <p><strong>为什么小规模实验的结论会在大规模训练中失效</strong>：设想一个教学示意场景——你在一个小数据集上对比 Post-Norm 与 Pre-Norm，两者收敛曲线几乎重合，于是判定「Post-Norm 也能用」；等到把深度和训练步数都放大，Post-Norm 的 loss 才开始出现周期性尖峰，而 Pre-Norm 没有。这个反差不是玄学，而是有论文结论支撑的：Xiong 等人从初始化时的梯度期望出发证明，Post-Norm 在较高层的梯度期望量级大于 Pre-Norm，因此必须依赖学习率 warmup 才能稳定，层数越深越依赖；Pre-Norm 不受这个限制（引自 Xiong et al., <em>On Layer Normalization in the Transformer Architecture</em>, 2020, arXiv:2002.04745，未在本仓重算）。所以真正的教训是：<strong>小规模实验上成立的结论，在大规模训练里可能完全不成立</strong>，因为不稳定性随深度和训练长度才被放大出来。</p>
         </div>
 
         <div class="highlight">
@@ -286,6 +286,7 @@ class PreNormBlock(nn.Module):
             <li>Shazeer, <em>GLU Variants Improve Transformer</em>, 2020 — <a href="https://arxiv.org/abs/2002.05202">arXiv:2002.05202</a>（4.3 节 SwiGLU）。</li>
             <li>Su et al., <em>RoFormer: Enhanced Transformer with Rotary Position Embedding</em>, 2021 — <a href="https://arxiv.org/abs/2104.09864">arXiv:2104.09864</a>（4.4 节 RoPE）。</li>
             <li>Zhang &amp; Sennrich, <em>Root Mean Square Layer Normalization</em>, 2019 — <a href="https://arxiv.org/abs/1910.07467">arXiv:1910.07467</a>（4.5 节 RMSNorm）。</li>
+            <li>Xiong et al., <em>On Layer Normalization in the Transformer Architecture</em>, 2020 — <a href="https://arxiv.org/abs/2002.04745">arXiv:2002.04745</a>（4.5 节 Post-Norm 与 Pre-Norm 的梯度分析）。</li>
         </ul>
 
         <div class="footer-nav">
