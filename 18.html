@@ -312,7 +312,7 @@ LoraConfig(target_modules=["q_proj", "v_proj", "k_proj", "o_proj"])
 model.gradient_checkpointing_enable()</code></pre>
 
         <div class="warning">
-            <p><strong>踩坑案例</strong>：我们团队早期做LoRA微调时犯过一个经典错误——假设rank越大越好，给一个70B模型在代码任务上跑r=128的LoRA。结果训完后在HumanEval上的得分只有r=16时的80%。分析发现：r=128的LoRA在训练集上loss更低（过拟合），但对测试集代码问题的多样性泛化能力反而变差了。更讽刺的是，r=128需要4倍于r=16的训练时间。这个教训的价值远超r那点参数——<strong>在PEFT中，更复杂的模型结构不等于更好的泛化</strong>。永远先用小rank做实验，确认效果后再决定是否增大rank。</p>
+            <p><strong>踩坑场景（教学示意）</strong>：设想你做LoRA微调时假设rank越大越好，给一个70B模型在代码任务上跑r=128。如果训完后在HumanEval上的得分反而低于r=16的版本（具体数值为教学示意），一个常见解释是：r=128的LoRA在训练集上loss更低（过拟合），但对测试集代码问题的多样性泛化能力反而变差了；同时r=128的训练时间也成倍增长。这个教训的价值远超r那点参数——<strong>在PEFT中，更复杂的模型结构不等于更好的泛化</strong>。永远先用小rank做实验，确认效果后再决定是否增大rank。</p>
         </div>
 
         <p>好了，第18章到这里就结束了。这一章我们全面梳理了PEFT的技术版图：理解了PEFT的动机和三大技术路线——Adapter、Prompt Tuning、LoRA；深入了LoRA的原理和关键参数——rank、target modules、alpha；了解了LoRA的进阶变体——QLoRA（量化）、DoRA（权重分解）、GoRA（自适应rank）；建立了场景驱动的PEFT选择框架；最后揭示了LoRA的三大陷阱——遗忘风险、rank非单调性、optimizer状态不一致。PEFT的价值不仅在于节省算力，更在于让我们能以更低的成本做更多的实验、试更多的方向。从下一章开始，我们将进入"后训练对齐"的新篇章——<strong>第19章「RLVR与推理增强技术」</strong>，探讨如何让模型学会像人类一样"思考"再"回答"。下章见。</p>
