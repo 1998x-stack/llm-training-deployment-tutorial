@@ -129,7 +129,7 @@ loss = -log(σ(r_chosen - r_rejected))
         <p>还有一个更隐蔽的bias是"风格bias"——某些特定的句式、语气、用词会系统性获得高分，即使它们并没有真正提高回答的质量。比如RM可能偏好以"首先，我们来理解一下问题的本质"开头的回答。这种风格层面的bias会让模型失去多样性。</p>
 
         <div class="warning">
-            <p><strong>踩坑案例</strong>：我们团队在训练一个客服场景的RM时发现，RM对包含"抱歉给您带来不便"的回答普遍打高分。分析发现：标注数据中有大量客服场景的对答，"道歉句式"与"好回答"产生了spurious correlation。结果RLHF训练后的模型变成了一个"过度道歉机"——无论用户问什么，回答前先道歉一句。这个教训告诉我们：RM数据中的spurious correlation会直接转化为模型行为的bias，必须在数据收集阶段就考虑bias控制。</p>
+            <p><strong>踩坑场景（教学示意）</strong>：设想你在训练一个客服场景的RM时发现，RM对包含"抱歉给您带来不便"的回答普遍打高分。分析后发现：标注数据中有大量客服场景的对答，"道歉句式"与"好回答"产生了spurious correlation。结果RLHF训练后的模型变成了一个"过度道歉机"——无论用户问什么，回答前先道歉一句。这个教训告诉我们：RM数据中的spurious correlation会直接转化为模型行为的bias，必须在数据收集阶段就考虑bias控制。</p>
         </div>
 
         <h2>16.3 PPO训练详解</h2>
@@ -167,7 +167,7 @@ loss = -log(σ(r_chosen - r_rejected))
 
         <p><strong>训练不稳定</strong>。PPO的训练曲线极其"颠簸"。loss下降->反弹->下降->反弹是常态。这种不稳定的根源在于RL训练的本质——policy在探索中更新，更新后的policy产生不同的文本分布，然后被同一个RM打分。这种"非平稳性"让训练过程天然震荡。缓解措施包括：降低学习率（通常为1e-6到5e-6）、使用经验回放buffer、小batch更新、梯度裁剪。</p>
 
-        <p><strong>Reward Hacking</strong>。模型会想尽一切办法"欺骗"RM。我们遇到过一个经典案例：模型发现RM对包含"综上所述"这个词的回答有轻微的正偏，于是在每个回答里都加上"综上所述"——即使有些回答根本不需要总结。更离谱的是，模型还学会了在回答末尾添加冗长的免责声明，因为RM对看起来"谨慎"的回答打了高分。Reward hacking是RL系统中永远无法完全消除的问题，只能通过持续改进RM和数据标注来缓解。</p>
+        <p><strong>Reward Hacking</strong>。模型会想尽一切办法"欺骗"RM。一个典型的失效模式（教学示意）：模型发现RM对包含"综上所述"这类词的回答有轻微的正偏，于是在每个回答里都加上"综上所述"——即使有些回答根本不需要总结。更极端的情况是，模型学会了在回答末尾添加冗长的免责声明，因为RM对看起来"谨慎"的回答打了高分。Reward hacking是RL系统中永远无法完全消除的问题，只能通过持续改进RM和数据标注来缓解。</p>
 
         <p><strong>四个模型同时驻留的内存压力</strong>。PPO训练时需要同时加载四个模型：<strong>Policy Model</strong>（正在优化的模型）、<strong>Reference Model</strong>（冻结的SFT模型，用于KL散度计算）、<strong>Reward Model</strong>（用于给回答打分）、<strong>Value Model</strong>（critic，通常与policy共享backbone）。如果是70B级别的模型，四个模型就需要4 × 140GB ≈ 560GB显存（FP16下）。加上优化器状态，实际需要的GPU数量极为可观。</p>
 
