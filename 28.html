@@ -190,7 +190,7 @@
         </div>
 
         <div class="highlight">
-            <p><strong>核心建议</strong>：在正式开始之前，先用一个小规模实验验证整个pipeline。拿1B tokens的数据跑一个mini预训练（只需几小时），然后走完整SFT+DPO+量化流程。这样能在投入全量资源之前发现pipeline中的bug——数据格式问题、模型维度配置错误、推理代码不兼容等。我见过太多团队直接上全量训练，结果跑了三天后发现loss不对，回头排查是数据预处理代码里把label和input搞反了。<strong>先跑通一个mini version，再上全量——这个习惯价值百万美元</strong>。</p>
+            <p><strong>核心建议</strong>：在正式开始之前，先用一个小规模实验验证整个pipeline。拿1B tokens的数据跑一个mini预训练（只需几小时），然后走完整SFT+DPO+量化流程。这样能在投入全量资源之前发现pipeline中的bug——数据格式问题、模型维度配置错误、推理代码不兼容等。一个常见的事故模式是：直接上全量训练，跑了几天后才发现loss不对，回头排查是数据预处理代码里把label和input搞反了。<strong>先跑通一个mini version，再上全量——这个习惯价值百万美元</strong>。</p>
         </div>
 
         <h2>28.2 数据准备——小规模但高质量的训练语料库</h2>
@@ -199,7 +199,7 @@
 
         <p><strong>预训练数据来源。</strong>我们计划使用以下数据源构建约100B tokens的预训练语料：中文开源语料（如Wudao、CLUECorpus的子集，约40B tokens）、英文开源语料（如FineWeb-Edu、Dolma的子集，约30B tokens）、代码语料（从GitHub公开仓库抽取的Python、JavaScript、Rust代码，约20B tokens）、领域专业知识语料（数学、物理、生物等维基百科和教科书，约10B tokens）。</p>
 
-        <p><strong>数据清洗流程。</strong>原始数据到可用语料之间有一条复杂的pipeline。第一步是去重——使用MinHash+LSH算法做模糊去重，去除URL、文本正文级别的重复文档。在我们的实验中，MinHash去重通常会移除15-25%的文档。第二步是质量过滤——用fastText分类器（在人工标注的高质量/低质量语料上训练的）过滤低质量文档。第三步是PII（Personal Identifiable Information）脱敏——使用正则表达式和NER模型去除身份证号、电话号码、银行卡号等敏感信息。第四步是语言均衡——调整中英文比例到约7:3。</p>
+        <p><strong>数据清洗流程。</strong>原始数据到可用语料之间有一条复杂的pipeline。第一步是去重——使用MinHash+LSH算法做模糊去重，去除URL、文本正文级别的重复文档（去重会移除比例不等的重复文档，具体比例随数据源而异，为教学示意）。第二步是质量过滤——用fastText分类器（在人工标注的高质量/低质量语料上训练的）过滤低质量文档。第三步是PII（Personal Identifiable Information）脱敏——使用正则表达式和NER模型去除身份证号、电话号码、银行卡号等敏感信息。第四步是语言均衡——调整中英文比例到约7:3。</p>
 
         <p><strong>Tokenization。</strong>我们使用与LLaMA兼容的tokenizer——基于SentencePiece的BPE tokenizer，vocab size=32K，byte-fallback enabled。关键是在训练语料上训练tokenizer，而不是直接使用现成的——因为我们的数据分布（中英文混合+代码）可能与通用tokenizer的训练分布不同。训练tokenizer需要约1-5GB的采样数据，通常耗时几小时。</p>
 
@@ -248,7 +248,7 @@ class DataPreprocessingPipeline:
         <p><strong>Loss曲线阅读。</strong>在1B模型的预训练中，loss从初始约11.0（随机初始化时的交叉熵损失，≈ vocab_size的均匀分布），经过~5K步快速下降到约4.5，然后进入缓慢下降阶段。到100K步（约100B tokens）时，loss大约在2.8-3.2之间（取决于数据质量）。"好"的loss曲线应该是平滑的、单调下降的——如果loss突然上升0.5以上，立即暂停排查。如果loss在某一区间平坦超过1万步，可以尝试稍微提高学习率。</p>
 
         <div class="warning">
-            <p><strong>踩坑故事</strong>：我第一次跑1B模型预训练时遇到过一个令人崩溃的问题——loss在前5000步正常下降，但到8000步时突然飙升到12.0，然后跳回正常，再过2000步又飙升一次。排查了整整三天，检查了数据、优化器、分布式配置，一无所获。最后用tcpdump抓包分析通信，发现是NCCL的all-reduce操作在某个特定step出现了数据损坏——两个rank之间偶尔会出现重复的梯度包。根因是交换机的ECMP（Equal-Cost Multipath）哈希导致部分UDP包被路由器分片和重排序。解决方法是启用NCCL的NVLink优先路由策略，或者改用TCP over InfiniBand（如果硬件支持）。这个bug在1000次训练中大约出现3次，极难复现，<strong>但一旦遇到就会浪费数十小时的训练量</strong>。这次经历让我深刻理解了为什么大型训练集群需要专用的高性能网络——共享的以太网基础设施真的不适合万卡级别的训练。</p>
+            <p><strong>踩坑场景（教学示意）</strong>：设想你跑1B模型预训练时遇到一个令人崩溃的问题——loss在前5000步正常下降，但到8000步时突然飙升，然后跳回正常，再过一段步数又飙升一次。排查了几天，检查了数据、优化器、分布式配置，一无所获。沿着通信方向用抓包分析，可能发现是NCCL的all-reduce在某个特定step出现了数据损坏——两个rank之间偶尔出现重复的梯度包；根源可能是交换机的ECMP（Equal-Cost Multipath）哈希导致部分UDP包被分片和重排序。解决思路是启用NCCL的NVLink优先路由策略，或改用能保证包序的传输（如果硬件支持）。这类bug极难复现，<strong>但一旦遇到就会浪费大量训练量</strong>。这就是大型训练集群需要专用高性能网络的原因——共享的以太网基础设施并不适合万卡级别训练。</p>
         </div>
 
         <h2>28.4 后训练管道——SFT + DPO的完整流程</h2>
